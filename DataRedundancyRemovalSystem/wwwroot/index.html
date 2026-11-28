@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloudDedupe Guard — Data Redundancy Removal System</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">CD</div>
+        <div>
+          <h1>CloudDedupe Guard</h1>
+          <p>Cloud Data Redundancy &amp; False-Positive Classification Engine</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="legacyScanBtn" class="btn btn-secondary" type="button">Run Legacy Batch Audit</button>
+        <button id="resetDemoBtn" class="btn btn-ghost" type="button">Reset Demo DB</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Metrics KPI Strip -->
+    <section class="kpi-grid" aria-label="Database Metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Verified Cloud Records</span>
+        <strong id="kpiDbCount" class="kpi-value">0</strong>
+        <span class="kpi-sub">Unique + Rescued entries</span>
+      </article>
+      <article class="kpi-card kpi-danger">
+        <span class="kpi-label">Redundant Blocked</span>
+        <strong id="kpiBlocked" class="kpi-value">0</strong>
+        <span class="kpi-sub">Duplicates prevented</span>
+      </article>
+      <article class="kpi-card kpi-warn">
+        <span class="kpi-label">False Positives Rescued</span>
+        <strong id="kpiFalsePositives" class="kpi-value">0</strong>
+        <span class="kpi-sub">Verified distinct &amp; appended</span>
+      </article>
+      <article class="kpi-card kpi-accent">
+        <span class="kpi-label">Storage Saved</span>
+        <strong id="kpiStorageSaved" class="kpi-value">0%</strong>
+        <span class="kpi-sub" id="kpiLatency">Avg latency: 0 ms</span>
+      </article>
+      <article class="kpi-card kpi-success">
+        <span class="kpi-label">DB Integrity Accuracy</span>
+        <strong id="kpiAccuracy" class="kpi-value">100%</strong>
+        <span class="kpi-sub" id="kpiSubmissions">0 total checks</span>
+      </article>
+    </section>
+
+    <!-- Ingestion & Classification Panel -->
+    <section class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Ingest &amp; Validate Cloud Record</h2>
+            <p class="muted">Checks SHA-256 fingerprint, email/phone normalization, and Levenshtein/Jaccard similarity before appending.</p>
+          </div>
+        </div>
+
+        <div class="preset-bar">
+          <span class="muted small">Quick Test Presets:</span>
+          <button type="button" class="chip chip-success" data-preset="unique">+ Unique Entry</button>
+          <button type="button" class="chip chip-danger" data-preset="redundant">! Redundant Duplicate</button>
+          <button type="button" class="chip chip-warn" data-preset="falsePositive">~ False Positive Case</button>
+        </div>
+
+        <form id="ingestForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="fullName">Full Name *</label>
+              <input id="fullName" name="fullName" type="text" placeholder="e.g., Harshita Nag" required minlength="2" />
+            </div>
+            <div class="field">
+              <label for="email">Email Address *</label>
+              <input id="email" name="email" type="email" placeholder="e.g., harshita@cloudops.io" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="phone">Phone Number *</label>
+              <input id="phone" name="phone" type="tel" placeholder="e.g., +91 9876543210" required />
+            </div>
+            <div class="field">
+              <label for="department">Department / Tenant *</label>
+              <input id="department" name="department" type="text" placeholder="e.g., Cloud Infrastructure" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="category">Resource Category</label>
+              <select id="category" name="category">
+                <option value="IAM Account">IAM Account</option>
+                <option value="Cluster Node">Cluster Node</option>
+                <option value="Storage Bucket">Storage Bucket</option>
+                <option value="Database Cluster">Database Cluster</option>
+                <option value="Audit Policy">Audit Policy</option>
+                <option value="Customer">Customer</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="dataPayload">Cloud Data Payload *</label>
+            <textarea id="dataPayload" name="dataPayload" rows="3" placeholder="Enter unique configuration, log, or tenant data..." required minlength="5"></textarea>
+          </div>
+
+          <div id="formErrors" class="alert alert-error hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Validate &amp; Append to Cloud DB</button>
+            <button type="reset" class="btn btn-ghost">Clear</button>
+          </div>
+        </form>
+
+        <div id="classificationBanner" class="result-banner hidden" aria-live="polite"></div>
+      </div>
+
+      <!-- Audit & Classification Log -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Real-Time Classification Audit Log</h2>
+            <p class="muted">Every validation decision (Unique, Redundant, or False Positive) is recorded.</p>
+          </div>
+        </div>
+        <div id="auditList" class="audit-list"></div>
+      </div>
+    </section>
+
+    <!-- Cloud Database Table -->
+    <section class="card">
+      <div class="card-header table-toolbar">
+        <div>
+          <h2>Verified Cloud Database</h2>
+          <p class="muted">Only unique and verified records (including rescued false positives) are stored.</p>
+        </div>
+        <div class="toolbar-controls">
+          <input id="searchInput" type="search" placeholder="Search ID, name, email, payload..." aria-label="Search records" />
+          <select id="categoryFilter" aria-label="Filter by category">
+            <option value="All">All Categories</option>
+            <option value="IAM Account">IAM Account</option>
+            <option value="Cluster Node">Cluster Node</option>
+            <option value="Storage Bucket">Storage Bucket</option>
+            <option value="Database Cluster">Database Cluster</option>
+            <option value="Audit Policy">Audit Policy</option>
+            <option value="Customer">Customer</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name &amp; Dept</th>
+              <th>Contact</th>
+              <th>Category</th>
+              <th>Data Payload</th>
+              <th>Classification</th>
+              <th>Fingerprint</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="recordsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Edit Record Modal -->
+  <div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-backdrop" id="closeModalBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="editModalTitle">Edit &amp; Re-Validate Record</h3>
+        <button id="closeModalBtn" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <form id="editForm" novalidate>
+        <input type="hidden" id="editId" />
+        <div class="form-row">
+          <div class="field">
+            <label for="editFullName">Full Name *</label>
+            <input id="editFullName" type="text" required />
+          </div>
+          <div class="field">
+            <label for="editEmail">Email *</label>
+            <input id="editEmail" type="email" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="editPhone">Phone *</label>
+            <input id="editPhone" type="tel" required />
+          </div>
+          <div class="field">
+            <label for="editDepartment">Department *</label>
+            <input id="editDepartment" type="text" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="editCategory">Category</label>
+          <select id="editCategory">
+            <option value="IAM Account">IAM Account</option>
+            <option value="Cluster Node">Cluster Node</option>
+            <option value="Storage Bucket">Storage Bucket</option>
+            <option value="Database Cluster">Database Cluster</option>
+            <option value="Audit Policy">Audit Policy</option>
+            <option value="Customer">Customer</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="editDataPayload">Data Payload *</label>
+          <textarea id="editDataPayload" rows="3" required></textarea>
+        </div>
+        <div id="editErrors" class="alert alert-error hidden"></div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Save &amp; Re-Validate</button>
+          <button type="button" id="cancelEditBtn" class="btn btn-ghost">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

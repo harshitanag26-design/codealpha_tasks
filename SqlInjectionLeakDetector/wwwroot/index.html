@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaultShield — SQL Injection Leak Detector &amp; AES-256 Cloud Vault</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">VS</div>
+        <div>
+          <h1>VaultShield Cloud Defense</h1>
+          <p>AES-256 Encrypted Storage + Capability-Code Double-Layer SQL Injection Protection</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="resetVaultBtn" class="btn btn-ghost" type="button">Reset Vault Demo</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <section class="kpi-grid" aria-label="Security Overview">
+      <article class="kpi-card">
+        <span class="kpi-label">Encrypted Cloud Users</span>
+        <strong id="kpiUsers" class="kpi-value">0</strong>
+        <span class="kpi-sub">AES-256-CBC + HMAC-SHA256</span>
+      </article>
+      <article class="kpi-card kpi-accent">
+        <span class="kpi-label">Active Capability Codes</span>
+        <strong id="kpiCaps" class="kpi-value">0</strong>
+        <span class="kpi-sub">Signed, scoped &amp; expiring</span>
+      </article>
+      <article class="kpi-card kpi-danger">
+        <span class="kpi-label">Attacks / Leaks Blocked</span>
+        <strong id="kpiBlocked" class="kpi-value">0</strong>
+        <span class="kpi-sub">Zero unauthorized rows leaked</span>
+      </article>
+      <article class="kpi-card kpi-success">
+        <span class="kpi-label">Security Protocol</span>
+        <strong class="kpi-value" style="font-size:1.15rem;">Double-Layer</strong>
+        <span class="kpi-sub">L1 SQLi WAF + L2 Capability Gate</span>
+      </article>
+    </section>
+
+    <section class="panel-grid">
+      <!-- Layer 1 + Layer 2 Attack Lab -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Double-Layer SQL Injection Attack Lab</h2>
+          <p class="muted">Test real SQLi payloads against Unprotected Legacy SQL vs Double-Layer Protected Execution.</p>
+        </div>
+
+        <div class="preset-bar">
+          <span class="muted small">Attack Presets:</span>
+          <button type="button" class="chip chip-danger" data-attack="tautology">' OR '1'='1</button>
+          <button type="button" class="chip chip-danger" data-attack="union">UNION SELECT</button>
+          <button type="button" class="chip chip-danger" data-attack="stacked">; DROP TABLE</button>
+          <button type="button" class="chip chip-danger" data-attack="blind">SLEEP(5) Blind</button>
+          <button type="button" class="chip chip-success" data-attack="benign">Valid User Lookup</button>
+        </div>
+
+        <form id="attackForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="attackColumn">Target Filter Column</label>
+              <select id="attackColumn">
+                <option value="username">username</option>
+                <option value="department">department</option>
+                <option value="role">role</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="attackCapSelect">Capability Code (Layer 2 Token)</label>
+              <select id="attackCapSelect">
+                <option value="">(None — Test Unauthenticated Access)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="attackPayload">SQL / Filter Input Payload *</label>
+            <input id="attackPayload" type="text" placeholder="Enter username or SQL injection payload..." required />
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Run Double-Layer Security Test</button>
+          </div>
+        </form>
+
+        <div id="attackResultBox" class="result-stack hidden"></div>
+      </div>
+
+      <!-- Capability Code Manager -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Layer 2: Capability Code Authority</h2>
+          <p class="muted">Issue signed, short-lived, usage-limited tokens required to inject parameterized SQL safely.</p>
+        </div>
+
+        <form id="capForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="capIssuedTo">Principal / Service *</label>
+              <input id="capIssuedTo" type="text" value="analytics-gateway" required />
+            </div>
+            <div class="field">
+              <label for="capScope">Decryption Scope</label>
+              <select id="capScope">
+                <option value="SELECT_MASKED">SELECT_MASKED (Ciphertext Protected)</option>
+                <option value="SELECT_DECRYPTED">SELECT_DECRYPTED (Authorized Decrypt)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="capTtl">TTL (Minutes)</label>
+              <input id="capTtl" type="number" min="1" max="120" value="15" />
+            </div>
+            <div class="field">
+              <label for="capUses">Max Uses</label>
+              <input id="capUses" type="number" min="1" max="50" value="5" />
+            </div>
+          </div>
+          <div id="capErrors" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-secondary">Issue Signed Capability Code</button>
+        </form>
+
+        <div id="capList" class="cap-list" style="margin-top:1rem;"></div>
+      </div>
+    </section>
+
+    <!-- Store Encrypted User + Raw Ciphertext Table -->
+    <section class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2>Store Sensitive User Record (AES-256)</h2>
+          <p class="muted">Passwords use PBKDF2-SHA256; email, phone &amp; sensitive notes use AES-256-CBC + HMAC-SHA256.</p>
+        </div>
+        <form id="userForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="uUsername">Username *</label>
+              <input id="uUsername" type="text" placeholder="e.g., priya.cloud" required />
+            </div>
+            <div class="field">
+              <label for="uFullName">Full Name *</label>
+              <input id="uFullName" type="text" placeholder="e.g., Priya Nair" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="uDepartment">Department *</label>
+              <input id="uDepartment" type="text" placeholder="e.g., Cloud Security" required />
+            </div>
+            <div class="field">
+              <label for="uRole">Role</label>
+              <select id="uRole">
+                <option value="User">User</option>
+                <option value="Engineer">Engineer</option>
+                <option value="Auditor">Auditor</option>
+                <option value="CloudAdmin">CloudAdmin</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="uEmail">Email *</label>
+              <input id="uEmail" type="email" placeholder="priya@cloud.io" required />
+            </div>
+            <div class="field">
+              <label for="uPhone">Phone *</label>
+              <input id="uPhone" type="tel" placeholder="+91 9876501234" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="uPassword">Password (min 8 chars) *</label>
+            <input id="uPassword" type="password" placeholder="StrongVault@2026" required />
+          </div>
+          <div class="field">
+            <label for="uSensitive">Sensitive Info / Secret *</label>
+            <input id="uSensitive" type="text" placeholder="API token, KMS key ARN, or confidential note" required />
+          </div>
+          <div id="userErrors" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary">Encrypt &amp; Store in Cloud Vault</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Security Incident &amp; Audit Stream</h2>
+          <p class="muted">Real-time log of Layer 1 SQLi blocks, Layer 2 capability checks, and encryption events.</p>
+        </div>
+        <div id="eventsList" class="audit-list"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Cloud Vault Storage (Ciphertext at Rest)</h2>
+        <p class="muted">Even if storage were inspected directly, sensitive columns remain AES-256 encrypted.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Username &amp; Role</th>
+              <th>Department</th>
+              <th>PBKDF2 Password Hash</th>
+              <th>AES-256 Email</th>
+              <th>AES-256 Sensitive Info</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

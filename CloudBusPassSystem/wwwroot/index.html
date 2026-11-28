@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloudTransit Pass — Cloud-Based Bus Pass System</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">CT</div>
+        <div>
+          <h1>CloudTransit Pass</h1>
+          <p>Auto-Scaling Cloud Bus Pass Booking &amp; Anti-Theft HMAC Verification</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="burstBtn" class="btn btn-primary" type="button">Simulate High-Traffic Burst (60x)</button>
+        <button id="scaleInBtn" class="btn btn-secondary" type="button">Scale In Idle Nodes</button>
+        <button id="resetBusBtn" class="btn btn-ghost" type="button">Reset Demo</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Cloud Auto-Scaler Telemetry -->
+    <section class="kpi-grid" aria-label="Cloud Cluster Metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Active Cloud Nodes</span>
+        <strong id="kpiNodes" class="kpi-value">2</strong>
+        <span class="kpi-sub" id="kpiNodeBounds">Min 2 · Max 10 auto-scaled</span>
+      </article>
+      <article class="kpi-card kpi-accent">
+        <span class="kpi-label">Handled Requests</span>
+        <strong id="kpiHandled" class="kpi-value">0</strong>
+        <span class="kpi-sub" id="kpiFailures">0 failed (100% reliability)</span>
+      </article>
+      <article class="kpi-card kpi-success">
+        <span class="kpi-label">Cluster Avg Latency</span>
+        <strong id="kpiLatency" class="kpi-value">0 ms</strong>
+        <span class="kpi-sub" id="kpiCpu">Avg CPU: 14%</span>
+      </article>
+      <article class="kpi-card kpi-warn">
+        <span class="kpi-label">Issued Cloud Passes</span>
+        <strong id="kpiPasses" class="kpi-value">0</strong>
+        <span class="kpi-sub">HMAC-SHA256 signed &amp; backed up</span>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="card-header row-between">
+        <div>
+          <h2>Dynamic Server Pool &amp; Auto-Scaler</h2>
+          <p class="muted">Automatically provisions new server nodes when traffic spikes and reclaims idle capacity.</p>
+        </div>
+      </div>
+      <div id="burstSummary" class="alert alert-info hidden"></div>
+      <div id="nodesGrid" class="nodes-grid"></div>
+    </section>
+
+    <section class="panel-grid">
+      <!-- Book Bus Pass -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Book Tamper-Proof Cloud Bus Pass</h2>
+          <p class="muted">Authoritative server-side pricing prevents fare manipulation; passes are signed with HMAC-SHA256.</p>
+        </div>
+
+        <form id="bookForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="pName">Passenger Name *</label>
+              <input id="pName" type="text" placeholder="e.g., Harshita Nag" required />
+            </div>
+            <div class="field">
+              <label for="pEmail">Email (Cloud Recovery) *</label>
+              <input id="pEmail" type="email" placeholder="e.g., harshita@gmail.com" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="pPhone">Phone *</label>
+              <input id="pPhone" type="tel" placeholder="+91 9876543210" required />
+            </div>
+            <div class="field">
+              <label for="pId4">Govt/Student ID Last 4 (Anti-Theft) *</label>
+              <input id="pId4" type="text" maxlength="4" placeholder="e.g., 7195" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="pRoute">Bus Route *</label>
+              <select id="pRoute"></select>
+            </div>
+            <div class="field">
+              <label for="pTier">Pass Tier *</label>
+              <select id="pTier">
+                <option value="SingleRide">Single Ride (1 ride · 1 day)</option>
+                <option value="DailyPass" selected>24-Hour Daily Pass (6 rides · 1 day)</option>
+                <option value="WeeklyPass">Weekly Pass (20 rides · 7 days)</option>
+                <option value="MonthlyCommuter">Monthly Commuter (60 rides · 20% saver)</option>
+                <option value="StudentMonthly">Student Monthly (60 rides · 35% off)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="pQty">Quantity (1–10)</label>
+              <input id="pQty" type="number" min="1" max="10" value="1" />
+            </div>
+            <div class="field">
+              <label>Server-Verified Fare</label>
+              <div id="farePreview" class="fare-box">INR --</div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="checkbox-row">
+              <input id="tamperTestToggle" type="checkbox" />
+              <span>Simulate client price-tampering attack (send INR 1.00 to verify server blocks incorrect pricing)</span>
+            </label>
+          </div>
+
+          <div id="bookErrors" class="alert alert-error hidden"></div>
+          <div id="bookSuccess" class="alert alert-success hidden"></div>
+
+          <button type="submit" class="btn btn-primary">Book &amp; Issue Cloud Pass</button>
+        </form>
+      </div>
+
+      <!-- Boarding Validator & Security Events -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Boarding Gate Verification &amp; Anti-Theft</h2>
+          <p class="muted">Validates HMAC-SHA256 signature, passenger ID binding, expiry, and remaining ride quota.</p>
+        </div>
+
+        <form id="verifyForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="vPassId">Pass ID *</label>
+              <input id="vPassId" type="text" placeholder="e.g., BP-XXXXXX" required />
+            </div>
+            <div class="field">
+              <label for="vTicketCode">Ticket Code *</label>
+              <input id="vTicketCode" type="text" placeholder="e.g., TKT-123456" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="vId4">Passenger ID Last 4 *</label>
+            <input id="vId4" type="text" maxlength="4" placeholder="e.g., 7195" required />
+          </div>
+          <button type="submit" class="btn btn-secondary">Verify Signature &amp; Board</button>
+        </form>
+
+        <div id="verifyResult" class="alert hidden" style="margin-top:0.85rem;"></div>
+
+        <h3 style="font-size:0.95rem;margin:1.1rem 0 0.5rem;">Auto-Scaler &amp; Anti-Fraud Event Stream</h3>
+        <div id="eventsList" class="events-list"></div>
+      </div>
+    </section>
+
+    <!-- Cloud Pass Wallet -->
+    <section class="card">
+      <div class="card-header row-between">
+        <div>
+          <h2>Cloud Pass Wallet (Anti-Loss Recovery)</h2>
+          <p class="muted">Recover lost tickets anytime by email/phone/ID or revoke &amp; re-issue if a pass is stolen.</p>
+        </div>
+        <input id="passSearch" type="search" placeholder="Recover by email, phone, Pass ID..." style="max-width:290px;" />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pass &amp; Ticket</th>
+              <th>Passenger</th>
+              <th>Route &amp; Tier</th>
+              <th>Fare</th>
+              <th>Rides</th>
+              <th>Status</th>
+              <th>Node &amp; HMAC Sig</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="passesBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
